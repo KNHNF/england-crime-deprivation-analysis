@@ -24,4 +24,4 @@
 
 ## Needs Karan's decision
 - Run src/stats_checks.py locally with the Parquet and decide whether to publish the GM-excluded numbers.
-- README rewrite and docs/17 not done (credit). docs/ are coursework text and untouched.
+- README rewritten; docs/17 not written (credit). docs/ are coursework text and untouched.

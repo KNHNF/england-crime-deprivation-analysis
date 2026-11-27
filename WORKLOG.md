@@ -5,4 +5,4 @@
 3. Added src/reproduce_check.py: recomputes derived numbers from committed JSON. Ran: 17 of 17 pass.
 4. Added src/stats_checks.py (Moran's I, bootstrap effect sizes, Holm, grouped-by-LAD CV, Greater Manchester exclusion). NOT run, needs processed Parquet. Only helper functions tested.
 5. Added tests/test_checks.py.
-6. Unfinished: README rewrite, docs/17 statistical review (findings are in CLOUD-REPORT-crime.md).
+6. Rewrote README (numbers unchanged, GM wording fixed). Unfinished: docs/17 review (findings are in CLOUD-REPORT-crime.md).
