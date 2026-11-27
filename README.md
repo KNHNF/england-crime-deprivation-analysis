@@ -15,114 +15,61 @@ This is a national-scale rebuild of an earlier prototype (`bigdata-crime-depriva
 I built the Spark pipeline end to end, loaded the output into MongoDB, and wrote the query behind the headline chart. Two findings are mine specifically:
 
 - Deprivation and crime rate move together across all ten IoD deciles, no exceptions, a 4.8x gap between the most and least deprived areas.
-- Greater Manchester's crime data is missing from the archive entirely, not genuinely low. I confirmed this during EDA, then corrected it two independent ways, nearest-neighbour matching against similar areas and a random forest model, both landing near the same 200x gap (`src/estimate_gm_crime_rate.py`, `docs/16_gm_crime_rate_estimate.md`).
+- Greater Manchester's crime data is missing from the archive entirely, not genuinely low. I confirmed this during EDA, then corrected it two independent ways, nearest-neighbour matching against similar areas and a random forest model, landing at a 212x gap (nearest neighbour) and a 275x gap (regression), see `docs/16_gm_crime_rate_estimate.md` (`src/estimate_gm_crime_rate.py`, `docs/16_gm_crime_rate_estimate.md`).
 
 ![Bar chart of average crimes per 1,000 residents in each deprivation decile, falling from about 540 in the most deprived tenth of areas to about 113 in the least deprived](figures/average_crime_rate_by_iod2025_decile.png)
 
 Average crimes per 1,000 residents by IoD 2025 deprivation decile (1 is most deprived), June 2023 to May 2026. The rate falls at every step, from about 540 to about 113.
 
-## Why the scale matters
+## Question
 
-The full street-level archive is the point, not an optional extra. It is what justifies Spark over pandas, and it is the direct answer to the feedback on the prototype. Each crime record carries an LSOA code, so it joins straight to the Index of Multiple Deprivation at LSOA level. No manual police-force-to-district lookup is needed this time.
+Is small-area deprivation (IoD 2025, LSOA level) associated with recorded crime in England, and can deprivation features flag high-crime areas?
 
-## Pipeline
+## Data
 
-```
-Raw police.uk street CSVs (17.8M rows, 1,563 files)
-   -> Apache Spark (clean, join with IoD 2025, aggregate to LSOA)
-   -> MongoDB (32,944 processed area records)
-   -> machine learning (hotspot classification: logistic regression and random forest)
-   -> presentation
-```
+- police.uk street-level archive, June 2023 to May 2026: 17,837,130 raw rows, 16,249,125 after cleaning and filtering to English LSOAs.
+- IoD 2025 File 7: scores, deciles and population by LSOA.
+- Output: 32,944 LSOA rows, 74 unmatched to the IoD table. Rates are 3-year cumulative crimes per 1,000 residents, not monthly.
+- Raw data is not in the repo (see `data/README.md`).
 
-I did not build a dashboard. The queries and the MongoDB schema are documented in `docs/04_mongodb.md`, and a dashboard would have added scope without adding to the analysis.
+## Method
 
-## How to read this repo
+Spark cleans, joins on LSOA code and aggregates; output goes to MongoDB (`docs/04_mongodb.md`). Hotspot = top quartile of crime rate (335.1 per 1,000). Logistic regression and random forest use 15 deprivation and population features on a random 75/25 split.
 
-Start with `docs/01_project_overview.md` for the research question and the whole pipeline in one page. Each `docs/` file after that covers one component: what it does, why that approach, problems hit, and outcome. You can present your section from the docs without reading the code.
+## Findings (as reported, unchanged)
 
-```
-docs/
-  01_project_overview.md   research question and the whole pipeline in one page
-  02_datasets.md           the two datasets, the join key, how to download
-  03_spark_pipeline.md     what Spark does and why Spark, including real bugs hit and fixed
-  04_mongodb.md            document schema, indexes, queries
-  05_machine_learning.md   the ML task, model, metrics
-  07_results.md            findings, each with an explanation
-  08_limitations.md        what the data and method cannot tell us
-  10_eda_and_build_log.md  EDA plan, build decisions, and issues hit
-  16_gm_crime_rate_estimate.md  how the missing Greater Manchester rate was estimated, two ways
-```
-
-## Repository layout
-
-```
-.
-├── README.md
-├── requirements.txt
-├── docs/                 one short file per component (read these)
-├── src/                  pipeline code (see src/README.md)
-├── data/                 raw and processed data, gitignored, download manually
-└── figures/              charts and maps
-```
-
-## Quickstart
-
-```bash
-python -m venv venv
-venv\Scripts\activate
-pip install -r requirements.txt
-```
-
-PySpark needs Java 11 or 17. Java 25 fails locally with `getSubject is not supported`, so set `JAVA_HOME` to a Java 17 install before running the full pipeline. On Windows you may also see a `winutils.exe` warning, that one is harmless, the Java version error is the one that blocks the run.
-
-Copy `.env.example` to `.env` and fill in the MongoDB URI. The current local police.uk extract is `data/Crime Data LSOA (june 2023 - may 2026)`, and the IoD file is already named in `.env.example`.
-
-Run the Spark pipeline:
-
-```bash
-python src/spark_pipeline.py
-```
-
-Create the presentation maps, charts, and model outputs:
-
-```bash
-python src/visualise.py
-python src/train_model.py
-```
-
-Load the Spark Parquet output into MongoDB:
-
-```bash
-python src/load_mongo.py
-python src/load_monthly_trend_mongo.py
-```
-
-The `data/` folder is gitignored, so nothing large is committed.
-
-## Real numbers from the full run
-
-17,837,130 raw crime rows read, 16,249,125 after cleaning and filtering to English LSOAs, aggregated to 32,944 LSOA rows (essentially all English LSOAs), 74 unmatched against the IoD table (0.22%). Figures are 3-year cumulative totals, June 2023 to May 2026, not monthly rates. Full detail and the two real bugs found along the way are in `docs/03_spark_pipeline.md`.
-
-![Map of England with each small area coloured by crime rate. Greater Manchester is dark because it has no crime data in the archive](figures/crime_rate_lsoa_map.png)
-
-Crime rate by small area (LSOA). The dark patch is Greater Manchester, which has no crime data in the archive. It is missing, not low, so I estimated it two ways and flagged it (see above).
-
-Hotspot classification: a hotspot is an area in the top quarter of crimes per 1,000 residents (above 335 per 1,000). Fifteen deprivation and population features, 32,870 areas.
+Average crime rate per 1,000 falls at every IoD decile, from 540.3 (most deprived) to 112.9 (least deprived), a 4.8x gap.
 
 | Model | Accuracy | Hotspot precision | Hotspot recall | Hotspot F1 |
 |---|---|---|---|---|
 | Logistic regression | 0.804 | 0.578 | 0.798 | 0.670 |
 | Random forest | 0.820 | 0.700 | 0.487 | 0.575 |
 
-The random forest is more accurate overall and more precise, but it finds fewer hotspots. The logistic regression finds about 80% of them and raises more false alarms.
+Greater Manchester Police is absent from the archive, so its 830 LSOAs show about 1.8 per 1,000 against about 294 elsewhere. Estimates of what it should be: 212x higher (nearest-neighbour) and 275x higher (regression, holdout R2 0.23, so weak). More in `docs/07_results.md` and `docs/16_gm_crime_rate_estimate.md`.
 
-## Tools used
+![Crime rate by small area](figures/crime_rate_lsoa_map.png)
 
-- Python 3.11: project scripts.
-- Java 17: required for PySpark on this project.
-- Apache Spark, through PySpark: reads and aggregates the national police.uk CSV archive.
-- MongoDB Atlas: stores the processed LSOA documents (`Crime_England_Deprivation`, 32,944 documents) and monthly national totals (`monthly_crime_trend`, 36 documents).
-- MongoDB Compass: checking imported documents and indexes, and screenshotting real query output for the presentation.
-- scikit-learn: hotspot classification (logistic regression and random forest).
-- Matplotlib and Seaborn: charts for the presentation.
+## Limits
+
+- Association at area level only. It says nothing about individuals (ecological fallacy) and nothing about cause.
+- Recorded crime, not committed crime. Resident-based rates overstate risk in city centres and transport hubs.
+- The Greater Manchester LSOAs (missing data, near-zero rates) are still in the decile averages and in the hotspot model. This likely understates the 4.8x gap and adds wrong "not hotspot" labels.
+- Random LSOA split with spatially clustered data: test scores are probably optimistic. No spatial autocorrelation test was reported.
+- Decile means are unweighted means of a skewed rate, with no confidence intervals. Feature importance comes from one seed and one split.
+- The overall IoD score contains a crime domain (9.3% weight).
+- England only. Single-machine Spark.
+
+Checks added on this branch: `src/stats_checks.py` (needs the processed Parquet, not yet run), `src/reproduce_check.py` (no data needed), `tests/`. See `CLOUD-REPORT-crime.md`.
+
+## Reproduce
+
+```bash
+pip install -r requirements.txt pytest scipy
+python src/reproduce_check.py          # reported numbers vs committed JSON
+python -m pytest tests
+python src/spark_pipeline.py           # needs raw data, Java 11 or 17
+python src/train_model.py
+python src/stats_checks.py             # spatial and sensitivity checks
+```
+
+Copy `.env.example` to `.env` first. Project documentation is in `docs/`, code in `src/`.
